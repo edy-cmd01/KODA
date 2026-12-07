@@ -1,3 +1,4 @@
+import nuvem
 import json, os, requests
 from datetime import datetime
 from zoneinfo import ZoneInfo
@@ -36,15 +37,11 @@ def clima(cidade: str) -> dict:
 
 
 def _ler_tarefas() -> list:
-    if os.path.exists(ARQ_TAREFAS):
-        with open(ARQ_TAREFAS, encoding="utf-8") as f:
-            return json.load(f)
-    return []
+    return nuvem.ler("tarefas")
 
 
 def _salvar_tarefas(tarefas: list) -> None:
-    with open(ARQ_TAREFAS, "w", encoding="utf-8") as f:
-        json.dump(tarefas, f, ensure_ascii=False, indent=2)
+    nuvem.salvar("tarefas", tarefas)
 
 
 def adicionar_tarefa(texto: str) -> str:
@@ -75,14 +72,11 @@ from datetime import datetime
 ARQ_LEMBRETES = "lembretes.json"
 
 def _ler_lembretes():
-    if os.path.exists(ARQ_LEMBRETES):
-        with open(ARQ_LEMBRETES, "r", encoding="utf-8") as f:
-            return json.load(f)
-    return []
+    return nuvem.ler("lembretes")
+
 
 def _salvar_lembretes(lista):
-    with open(ARQ_LEMBRETES, "w", encoding="utf-8") as f:
-        json.dump(lista, f, ensure_ascii=False, indent=2)
+    nuvem.salvar("lembretes", lista)
 
 def criar_lembrete(texto: str, data_hora: str) -> str:
     """Cria um lembrete. data_hora no formato 'AAAA-MM-DD HH:MM', horário de Salvador.
@@ -102,7 +96,7 @@ def listar_lembretes() -> list:
 
 def lembretes_vencidos() -> list:
     """Uso interno do app: devolve os lembretes que já passaram da hora."""
-    agora = datetime.now().strftime("%Y-%m-%d %H:%M")
+    agora = datetime.now(ZoneInfo("America/Bahia")).strftime("%Y-%m-%d %H:%M")
     lista = _ler_lembretes()
     vencidos = []
     for l in lista:

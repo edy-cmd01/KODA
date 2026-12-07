@@ -12,6 +12,7 @@ ESCOPOS = [
     "https://www.googleapis.com/auth/calendar.events",
     "https://www.googleapis.com/auth/gmail.readonly",
 ]
+ESCOPOS.append(ESCOPOS[0].rsplit("/", 1)[0] + "/drive.file")
 FUSO = "America/Bahia"
 
 
