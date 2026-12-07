@@ -15,7 +15,7 @@ if not os.getenv("GEMINI_API_KEY"):
         os.environ["GEMINI_API_KEY"] = st.secrets["GEMINI_API_KEY"]
     except Exception:
         pass
-    
+
 MODELO = "gemini-3.5-flash-lite"
 NOME = "Edy"  # troque se quiser
 ARQ_MEMORIA = "memoria.json"
@@ -30,6 +30,40 @@ st.title("KODA")
 # ---------- Visual: bolhas arredondadas, eu à direita, assistente à esquerda ----------
 st.markdown("""
 <style>
+/* Botão de anexar arquivo */
+[data-testid="stChatInputFileUploadButton"] {
+    opacity: 1 !important;
+}
+[data-testid="stChatInputFileUploadButton"] svg {
+    color: #3b5a85 !important;
+    fill: #3b5a85 !important;
+    width: 22px;
+    height: 22px;
+}
+[data-testid="stChatInputFileUploadButton"]:hover svg {
+    color: #1e3a5f !important;
+    fill: #1e3a5f !important;
+}
+/* Botão de enviar: redondo, azul, seta branca */
+[data-testid="stChatInputSubmitButton"] {
+    background-color: #3b5a85 !important;
+    border-radius: 50% !important;
+    width: 38px !important;
+    height: 38px !important;
+    opacity: 1 !important;
+}
+[data-testid="stChatInputSubmitButton"] svg {
+    color: #ffffff !important;
+    fill: #ffffff !important;
+    width: 20px;
+    height: 20px;
+}
+[data-testid="stChatInputSubmitButton"]:hover {
+    background-color: #1e3a5f !important;
+}
+[data-testid="stChatInputSubmitButton"]:disabled {
+    background-color: #9fb3cc !important;
+}
 /* ---------- fundo e estrutura estilo Hark ---------- */
 .stApp {background: linear-gradient(180deg, #9db9d8 0%, #c5d6e8 55%, #e4ebf3 100%);}
 [data-testid="stHeader"] {background: transparent;}
@@ -201,8 +235,97 @@ if "chat" not in st.session_state:
     st.session_state.chat = criar_chat()
     st.session_state.mensagens = []
 
+# ---------- Cartão de clima ----------
+import requests
+
+CONDICOES = {
+    0: ("Céu limpo", "☀️"), 1: ("Poucas nuvens", "🌤️"), 2: ("Parcialmente nublado", "⛅"),
+    3: ("Nublado", "☁️"), 45: ("Neblina", "🌫️"), 48: ("Neblina", "🌫️"),
+    51: ("Garoa fraca", "🌦️"), 53: ("Garoa", "🌦️"), 55: ("Garoa forte", "🌧️"),
+    61: ("Chuva fraca", "🌦️"), 63: ("Chuva", "🌧️"), 65: ("Chuva forte", "🌧️"),
+    80: ("Pancadas de chuva", "🌦️"), 81: ("Pancadas de chuva", "🌧️"),
+    82: ("Temporal", "⛈️"), 95: ("Trovoada", "⛈️"), 96: ("Trovoada", "⛈️"), 99: ("Trovoada", "⛈️"),
+}
+
+
+@st.cache_data(ttl=600)  # busca de novo a cada 10 minutos
+def buscar_clima():
+    url = (
+        "https://api.open-meteo.com/v1/forecast"
+        "?latitude=-12.97&longitude=-38.50"
+        "&current=temperature_2m,apparent_temperature,weather_code"
+        "&daily=sunset&timezone=America%2FBahia&forecast_days=1"
+    )
+    dados = requests.get(url, timeout=10).json()
+    atual = dados["current"]
+    descricao, icone = CONDICOES.get(atual["weather_code"], ("Tempo", "🌡️"))
+    por_do_sol = dados["daily"]["sunset"][0][11:16]
+    return {
+        "temp": round(atual["temperature_2m"]),
+        "sensacao": round(atual["apparent_temperature"]),
+        "descricao": descricao,
+        "icone": icone,
+        "por_do_sol": por_do_sol,
+    }
+
+
+def cartao_clima():
+    try:
+        c = buscar_clima()
+    except Exception:
+        st.caption("Não consegui carregar o clima agora.")
+        return
+    st.markdown(f"""
+<style>
+.clima-card {{
+    background: rgba(255, 255, 255, 0.55);
+    border-radius: 18px;
+    padding: 14px;
+    margin-bottom: 16px;
+}}
+.clima-topo {{
+    font-weight: 600;
+    color: #1e3a5f;
+    margin-bottom: 10px;
+}}
+.clima-linha {{
+    display: flex;
+    gap: 6px;
+}}
+.clima-box {{
+    flex: 1;
+    background: rgba(255, 255, 255, 0.8);
+    border-radius: 12px;
+    padding: 8px;
+    display: flex;
+    flex-direction: column;
+    min-width: 0;
+}}
+.clima-box span {{
+    font-size: 11px;
+    color: #6b7c93;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}}
+.clima-box b {{
+    font-size: 20px;
+    color: #1e2a3a;
+}}
+</style>
+<div class="clima-card">
+  <div class="clima-topo">{c['icone']} Salvador, BR</div>
+  <div class="clima-linha">
+    <div class="clima-box"><span>{c['descricao']}</span><b>{c['temp']}°C</b></div>
+    <div class="clima-box"><span>Sensação</span><b>{c['sensacao']}°</b></div>
+    <div class="clima-box"><span>Pôr do sol</span><b>{c['por_do_sol']}</b></div>
+  </div>
+</div>
+""", unsafe_allow_html=True)
+    
 # ---------- Barra lateral ----------
 with st.sidebar:
+    cartao_clima()
     with st.container(border=True, key="card_memoria"):
         st.header("🧠 Memória")
         for fato in carregar_memoria():
@@ -218,11 +341,45 @@ with st.sidebar:
     if st.button("Nova conversa", use_container_width=True):
         st.session_state.clear()
         st.rerun()
+        
 # ---------- Histórico ----------
 for m in st.session_state.mensagens:
     with st.chat_message(m["papel"]):
         st.markdown(m["texto"])
 
+# ---------- Arquivos ----------
+TIPOS_ARQUIVO = ["pdf", "png", "jpg", "jpeg", "webp",
+                 "mp3", "wav", "ogg", "txt", "csv", "md", "docx", "xlsx"]
+
+
+def preparar_arquivo(arquivo):
+    """Transforma o arquivo enviado em algo que o Gemini entende."""
+    import io
+    nome = arquivo.name.lower()
+    dados = arquivo.getvalue()
+
+    if nome.endswith(".docx"):
+        import docx
+        doc = docx.Document(io.BytesIO(dados))
+        texto = "\n".join(p.text for p in doc.paragraphs)
+        return f"Conteúdo do arquivo {arquivo.name}:\n{texto}"
+
+    if nome.endswith(".xlsx"):
+        import openpyxl
+        planilha = openpyxl.load_workbook(io.BytesIO(dados), data_only=True)
+        linhas = []
+        for aba in planilha.worksheets:
+            linhas.append(f"## Aba {aba.title}")
+            for linha in aba.iter_rows(values_only=True):
+                linhas.append(" | ".join("" if c is None else str(c) for c in linha))
+        return f"Conteúdo da planilha {arquivo.name}:\n" + "\n".join(linhas[:2000])
+
+    if nome.endswith((".txt", ".csv", ".md")):
+        return f"Conteúdo do arquivo {arquivo.name}:\n" + dados.decode("utf-8", errors="ignore")
+
+    # PDF, imagem e áudio: o Gemini lê direto
+    tipo = arquivo.type or "application/octet-stream"
+    return types.Part.from_bytes(data=dados, mime_type=tipo)
 
 def responder(conteudo, texto_mostrado):
     st.session_state.mensagens.append({"papel": "user", "texto": texto_mostrado})
@@ -264,9 +421,19 @@ if audio:
             "🎤 (mensagem de voz)",
         )
 
-# ---------- Mensagem de texto ----------
-if pergunta := st.chat_input("Digite sua mensagem..."):
-    responder(pergunta, pergunta)
+# ---------- Mensagem de texto (com arquivos) ----------
+if envio := st.chat_input(
+    "Digite sua mensagem ou anexe um arquivo...",
+    accept_file="multiple",
+    file_type=TIPOS_ARQUIVO,
+):
+    texto = envio.text or "Analise o arquivo que enviei."
+    if envio.files:
+        conteudo = [preparar_arquivo(a) for a in envio.files] + [texto]
+        nomes = ", ".join(a.name for a in envio.files)
+        responder(conteudo, f"📎 {nomes}\n\n{texto}")
+    else:
+        responder(texto, texto)
 
 
 # ---------- Lembretes: confere a cada 30 segundos ----------
