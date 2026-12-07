@@ -1,0 +1,7 @@
+.env
+venv/
+credentials.json
+token.json
+memoria.json
+tarefas.json
+lembretes.json

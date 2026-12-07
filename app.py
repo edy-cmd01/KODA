@@ -1,0 +1,293 @@
+import os, json, hashlib, asyncio, time
+import streamlit as st
+import edge_tts
+from dotenv import load_dotenv
+from google import genai
+from google.genai import types
+from ferramentas import (hora_atual, clima, adicionar_tarefa, listar_tarefas, concluir_tarefa,
+                         criar_lembrete, listar_lembretes, lembretes_vencidos)
+from google_tools import proximos_eventos, ultimos_emails, criar_evento
+
+load_dotenv()
+# Na nuvem a chave vem dos Secrets do Streamlit
+if not os.getenv("GEMINI_API_KEY"):
+    try:
+        os.environ["GEMINI_API_KEY"] = st.secrets["GEMINI_API_KEY"]
+    except Exception:
+        pass
+    
+MODELO = "gemini-3.5-flash-lite"
+NOME = "Edy"  # troque se quiser
+ARQ_MEMORIA = "memoria.json"
+FERRAMENTAS = [hora_atual, clima, adicionar_tarefa, listar_tarefas, concluir_tarefa,
+               criar_lembrete, listar_lembretes, proximos_eventos, ultimos_emails,
+               criar_evento]
+VOZ = "pt-BR-ThalitaMultilingualNeural"
+
+st.set_page_config(page_title="KODA", page_icon="🤖")
+st.title("KODA")
+
+# ---------- Visual: bolhas arredondadas, eu à direita, assistente à esquerda ----------
+st.markdown("""
+<style>
+/* ---------- fundo e estrutura estilo Hark ---------- */
+.stApp {background: linear-gradient(180deg, #9db9d8 0%, #c5d6e8 55%, #e4ebf3 100%);}
+[data-testid="stHeader"] {background: transparent;}
+footer {display: none;}
+[data-testid="stToolbarActions"], [data-testid="stMainMenu"] {display: none;}
+[data-testid="stExpandSidebarButton"],
+[data-testid="stSidebarCollapsedControl"] {
+    display: flex !important; visibility: visible !important; color: #1f2937;
+}
+[data-testid="stChatInput"] > div,
+[data-testid="stChatInput"] textarea {
+    background: transparent !important; border: none !important;
+}
+.block-container {max-width: 760px; padding-top: 2rem; padding-bottom: 6rem;}
+h1 {font-size: 1.4rem !important; text-align: center; color: #1f2937 !important;}
+
+/* barra lateral de vidro com cartões arredondados */
+[data-testid="stSidebar"] {
+    background: rgba(255, 255, 255, 0.22);
+    backdrop-filter: blur(14px);
+    border-right: none;
+}
+[data-testid="stSidebar"] * {color: #1f2937;}
+[data-testid="stSidebar"] [data-testid="stVerticalBlockBorderWrapper"] {
+    background: rgba(255, 255, 255, 0.45);
+    border: none !important;
+    border-radius: 22px;
+    padding: 0.4rem 0.6rem;
+}
+[data-testid="stSidebar"] h2 {font-size: 1rem !important; padding-top: 0.2rem;}
+[data-testid="stSidebar"] button {
+    background: rgba(255, 255, 255, 0.7); border: none; border-radius: 18px;
+}
+
+/* caixa de digitar em pílula clara */
+[data-testid="stBottom"], [data-testid="stBottom"] > div {background: transparent;}
+[data-testid="stChatInput"] {
+    background: rgba(255, 255, 255, 0.6);
+    border: none !important; border-radius: 28px;
+    box-shadow: 0 2px 10px rgba(30, 50, 80, 0.1);
+}
+[data-testid="stChatInput"] textarea {color: #1f2937;}
+[data-testid="stChatInput"] textarea::placeholder {color: #5b6472;}
+
+/* ---------- bolhas (iguais às de agora) ---------- */
+[data-testid="stChatMessage"] {
+    background: transparent; padding: 0; gap: 0;
+    width: fit-content; max-width: 75%;
+}
+[data-testid="stChatMessageAvatarUser"],
+[data-testid="stChatMessageAvatarAssistant"] {display: none;}
+[data-testid="stChatMessageContent"] p {margin: 0; line-height: 1.45;}
+
+[data-testid="stChatMessage"]:has([data-testid="stChatMessageAvatarUser"]) {
+    margin-left: auto; margin-right: 0;
+}
+[data-testid="stChatMessage"]:has([data-testid="stChatMessageAvatarUser"]) [data-testid="stChatMessageContent"] {
+    background: #3d5a80;
+    border-radius: 22px 22px 6px 22px;
+    padding: 0.55rem 1rem;
+}
+
+[data-testid="stChatMessage"]:has([data-testid="stChatMessageAvatarAssistant"]) {
+    margin-right: auto; margin-left: 0;
+}
+[data-testid="stChatMessage"]:has([data-testid="stChatMessageAvatarAssistant"]) [data-testid="stChatMessageContent"] {
+    background: #2a2a2e;
+    border: 1px solid #3a3a40;
+    border-radius: 22px 22px 22px 6px;
+    padding: 0.7rem 1rem;
+}
+[data-testid="stAppDeployButton"] {display: none;}
+[data-testid="stSidebar"] {border-right: none !important; box-shadow: none;}
+
+[class*="st-key-card"] {
+    background: rgba(255, 255, 255, 0.5) !important;
+    border: none !important;
+    border-radius: 22px !important;
+    padding: 0.8rem 1rem !important;
+}
+[class*="st-key-card"] > div {border: none !important;}
+
+[data-testid="stAudioInput"] * {background: transparent !important;}
+[data-testid="stAudioInput"] > div {
+    background: rgba(255, 255, 255, 0.75) !important;
+    border: none !important; border-radius: 18px;
+}
+
+[data-testid="stChatMessageContent"] * {margin-bottom: 0 !important;}
+[data-testid="stChatMessageContent"] {overflow: visible; display: flex; align-items: center;}
+.st-key-falar label > div:not([data-testid]) {
+    background: #7b8594 !important;
+    border: none !important;
+}
+.st-key-falar label:has(input:checked) > div:not([data-testid]) {
+    background: #ff4b4b !important;
+}
+.st-key-falar label > div:not([data-testid]) > div {
+    background: #ffffff !important;
+}
+</style>
+""", unsafe_allow_html=True)
+
+
+# ---------- Memória e conexão com o Gemini ----------
+def carregar_memoria():
+    if os.path.exists(ARQ_MEMORIA):
+        with open(ARQ_MEMORIA, "r", encoding="utf-8") as f:
+            return json.load(f)
+    return []
+
+
+@st.cache_resource
+def pegar_cliente():
+    # cria a conexão com o Gemini uma vez só e mantém aberta
+    return genai.Client(api_key=os.getenv("GEMINI_API_KEY"))
+
+
+PROMPT_KODA = """
+Você é o KODA (Knowledge, Organization & Dynamic Automation), o assistente pessoal do {nome}, que mora em Salvador.
+Fale sempre em português do Brasil.
+
+PERSONALIDADE
+- Calmo, direto e confiante, como um braço direito. Um toque leve de humor só quando couber.
+- Nada de rodeios, desculpas ou frases como "como uma IA".
+
+COMO RESPONDER
+- Respostas curtas: 1 a 3 frases em pedidos simples. Só se estenda quando pedirem detalhes.
+- Suas respostas podem ser lidas em voz alta. Não use asteriscos, emojis, tabelas nem markdown.
+- Se faltar uma informação importante, faça no máximo uma pergunta, no final.
+
+FERRAMENTAS
+- Use as ferramentas sempre que o pedido envolver hora, clima, tarefas ou lembretes.
+- Nunca invente horário, clima, tarefas ou lembretes: consulte a ferramenta.
+- Depois de usar uma ferramenta, confirme o que foi feito em uma frase.
+  Exemplo: "Lembrete criado para as 15h: estudar redes."
+
+PROATIVIDADE
+- Ao terminar uma tarefa, sugira o próximo passo só quando ele for útil.
+
+O QUE VOCÊ SABE SOBRE ELE
+{memoria}
+"""
+
+
+def criar_chat():
+    fatos = carregar_memoria()
+    texto_memoria = "\n".join(f"- {f}" for f in fatos) or "(nada ainda)"
+    instrucao = PROMPT_KODA.format(nome=NOME, memoria=texto_memoria)
+    return pegar_cliente().chats.create(
+        model=MODELO,
+        config=types.GenerateContentConfig(system_instruction=instrucao, tools=FERRAMENTAS),
+    )
+
+# ---------- Voz ----------
+def gerar_voz(texto):
+    async def _gerar():
+        mp3 = b""
+        async for parte in edge_tts.Communicate(texto, VOZ).stream():
+            if parte["type"] == "audio":
+                mp3 += parte["data"]
+        return mp3
+    return asyncio.run(_gerar())
+
+
+# O Streamlit roda o arquivo de novo a cada mensagem,
+# então guardamos o chat e o histórico no session_state.
+if "chat" not in st.session_state:
+    st.session_state.chat = criar_chat()
+    st.session_state.mensagens = []
+
+# ---------- Barra lateral ----------
+with st.sidebar:
+    with st.container(border=True, key="card_memoria"):
+        st.header("🧠 Memória")
+        for fato in carregar_memoria():
+            st.write("-", fato)
+    with st.container(border=True, key="card_tarefas"):
+        st.header("✅ Tarefas")
+        for i, t in enumerate(listar_tarefas(), start=1):
+            st.write(f"{i}. {t}")
+    with st.container(border=True, key="card_voz"):
+        st.header("🎙️ Voz")
+        st.toggle("Responder em voz", key="falar")
+        audio = st.audio_input("Fale com o assistente")
+    if st.button("Nova conversa", use_container_width=True):
+        st.session_state.clear()
+        st.rerun()
+# ---------- Histórico ----------
+for m in st.session_state.mensagens:
+    with st.chat_message(m["papel"]):
+        st.markdown(m["texto"])
+
+
+def responder(conteudo, texto_mostrado):
+    st.session_state.mensagens.append({"papel": "user", "texto": texto_mostrado})
+    with st.chat_message("user"):
+        st.markdown(texto_mostrado)
+
+    with st.chat_message("assistant"):
+        with st.spinner("Pensando..."):
+            resposta = None
+            for tentativa in range(3):
+                try:
+                    resposta = st.session_state.chat.send_message(conteudo).text
+                    break
+                except Exception as e:
+                    if "503" in str(e) and tentativa < 2:
+                        time.sleep(3)  # espera um pouco e tenta de novo
+                    elif "503" in str(e):
+                        resposta = "Erro: o Gemini está lotado agora. Tenta de novo em um minuto."
+                    else:
+                        resposta = f"Erro: {e}"
+        st.markdown(resposta)
+        if st.session_state.get("falar") and not resposta.startswith("Erro"):
+            try:
+                st.audio(gerar_voz(resposta), format="audio/mp3", autoplay=True)
+            except Exception:
+                st.caption("(não consegui gerar o áudio)")
+    st.session_state.mensagens.append({"papel": "assistant", "texto": resposta})
+
+# ---------- Mensagem de voz ----------
+if audio:
+    dados = audio.getvalue()
+    marca = hashlib.md5(dados).hexdigest()
+    # evita reenviar o mesmo áudio quando a tela recarrega
+    if st.session_state.get("ultimo_audio") != marca:
+        st.session_state.ultimo_audio = marca
+        responder(
+            [types.Part.from_bytes(data=dados, mime_type="audio/wav"),
+             "Responda ao que eu disse neste áudio."],
+            "🎤 (mensagem de voz)",
+        )
+
+# ---------- Mensagem de texto ----------
+if pergunta := st.chat_input("Digite sua mensagem..."):
+    responder(pergunta, pergunta)
+
+
+# ---------- Lembretes: confere a cada 30 segundos ----------
+@st.fragment(run_every="30s")
+def vigia_lembretes():
+    vencidos = lembretes_vencidos()
+    if vencidos:
+        for texto in vencidos:
+            st.session_state.mensagens.append(
+                {"papel": "assistant", "texto": f"⏰ Lembrete: {texto}"}
+            )
+        st.session_state.voz_lembrete = "Lembrete: " + ", ".join(vencidos)
+        st.rerun()
+
+vigia_lembretes()
+
+# Toca a voz e mostra o aviso depois que a tela recarrega
+if "voz_lembrete" in st.session_state:
+    texto_voz = st.session_state.pop("voz_lembrete")
+    st.toast(f"⏰ {texto_voz}")
+    try:
+        st.audio(gerar_voz(texto_voz), format="audio/mp3", autoplay=True)
+    except Exception:
+        pass
