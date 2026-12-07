@@ -1,3 +1,4 @@
+import nuvem
 import os, json, hashlib, asyncio, time
 import streamlit as st
 import edge_tts
@@ -170,11 +171,10 @@ h1 {font-size: 1.4rem !important; text-align: center; color: #1f2937 !important;
 
 # ---------- Memória e conexão com o Gemini ----------
 def carregar_memoria():
-    if os.path.exists(ARQ_MEMORIA):
-        with open(ARQ_MEMORIA, "r", encoding="utf-8") as f:
-            return json.load(f)
-    return []
+    return nuvem.ler("memoria")
 
+def salvar_memoria(fatos):
+    nuvem.salvar("memoria", fatos)
 
 @st.cache_resource
 def pegar_cliente():
