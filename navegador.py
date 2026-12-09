@@ -1,0 +1,157 @@
+from concurrent.futures import ThreadPoolExecutor
+from urllib.parse import quote_plus
+
+LARG, ALT = 1280, 800
+LIMITE = 8000
+PERIGOSAS = ("comprar", "finalizar", "pagar", "confirmar", "enviar", "publicar",
+             "postar", "excluir", "apagar", "assinar", "aceito", "concordo")
+
+_exec = ThreadPoolExecutor(max_workers=1)  # o Playwright roda sempre na mesma thread
+_estado = {"p": None, "nav": None, "page": None}
+
+
+def _no_thread(funcao, *args):
+    try:
+        import playwright  # noqa: F401
+    except ImportError:
+        return "O navegador só funciona no PC. Aqui na nuvem não dá pra abrir."
+    try:
+        return _exec.submit(funcao, *args).result(timeout=120)
+    except Exception as e:
+        return f"ERRO no navegador: {type(e).__name__}: {e}"
+
+
+def _pagina():
+    """Abre o Chrome do KODA (ou reaproveita o que já está aberto)."""
+    page = _estado["page"]
+    if page is not None and not page.is_closed():
+        return page
+    from playwright.sync_api import sync_playwright
+    if _estado["p"] is None:
+        _estado["p"] = sync_playwright().start()
+    if _estado["nav"] is not None:
+        try:
+            _estado["nav"].close()
+        except Exception:
+            pass
+    nav = _estado["p"].chromium.launch_persistent_context(
+        "perfil_koda",
+        channel="chrome",
+        headless=False,
+        viewport={"width": LARG, "height": ALT},
+        args=["--disable-blink-features=AutomationControlled"],
+        ignore_default_args=["--no-sandbox", "--enable-automation"],
+    )
+    _estado["nav"] = nav
+    _estado["page"] = nav.pages[0] if nav.pages else nav.new_page()
+    return _estado["page"]
+
+def _ler(page):
+    """Devolve título, endereço e o texto visível da página."""
+    try:
+        page.wait_for_load_state("domcontentloaded", timeout=15000)
+        page.wait_for_timeout(1500)
+    except Exception:
+        pass
+    linhas = [l.strip() for l in page.inner_text("body").splitlines() if l.strip()]
+    texto = "\n".join(linhas)
+    return f"Página: {page.title()}\nEndereço: {page.url}\n\n{texto[:LIMITE]}"
+
+
+def _abrir(endereco):
+    if not endereco.startswith("http"):
+        endereco = "https://" + endereco
+    page = _pagina()
+    page.goto(endereco, timeout=30000)
+    return _ler(page)
+
+
+def _clicar(texto):
+    page = _pagina()
+    tentativas = [
+        page.get_by_role("button", name=texto),
+        page.get_by_role("link", name=texto),
+        page.get_by_text(texto),
+    ]
+    for alvo in tentativas:
+        try:
+            alvo.first.click(timeout=4000)
+            return _ler(page)
+        except Exception:
+            continue
+    return f"Não achei nada clicável com o texto '{texto}'."
+
+
+def _digitar(campo, texto, enter):
+    page = _pagina()
+    tentativas = [
+        page.get_by_label(campo),
+        page.get_by_placeholder(campo),
+        page.get_by_role("textbox", name=campo),
+        page.get_by_role("searchbox"),
+    ]
+    for alvo in tentativas:
+        try:
+            alvo.first.fill(texto, timeout=4000)
+            if enter:
+                alvo.first.press("Enter")
+            return _ler(page)
+        except Exception:
+            continue
+    return f"Não achei o campo '{campo}'."
+
+
+# ---------- Ferramentas que o KODA usa ----------
+
+def abrir_site(endereco: str) -> str:
+    """Abre um site no navegador do PC do usuário e devolve o texto da página.
+    Use o endereço oficial do site (ex.: mercadolivre.com.br)."""
+    return _no_thread(_abrir, endereco)
+
+
+def pesquisar_na_web(termo: str) -> str:
+    """Pesquisa um termo na internet (DuckDuckGo) e devolve a lista de resultados."""
+    texto = _no_thread(_abrir, "html.duckduckgo.com/html/?q=" + quote_plus(termo))
+    if "Past Year" in texto:  # tira a lista de países e filtros do topo
+        cabeca = "\n".join(texto.splitlines()[:2])
+        texto = cabeca + "\n\n" + texto.split("Past Year", 1)[1].strip()
+    return texto
+
+def clicar(texto: str, confirmado: bool = False) -> str:
+    """Clica num botão ou link da página aberta pelo texto que aparece nele e devolve
+    a página nova. Para botões de comprar, pagar, enviar, publicar ou apagar, só use
+    confirmado=True depois que o usuário disser claramente que pode."""
+    if not confirmado and any(p in texto.lower() for p in PERIGOSAS):
+        return (f"Parei antes de clicar em '{texto}'. Pergunte ao usuário se pode "
+                "continuar e, se ele disser sim, chame de novo com confirmado=True.")
+    return _no_thread(_clicar, texto)
+
+
+def digitar(campo: str, texto: str, enter: bool = False) -> str:
+    """Escreve um texto num campo da página aberta (pelo nome ou dica do campo, ex.:
+    'Buscar') e, se enter=True, aperta Enter. Devolve a página nova. Nunca digite senha."""
+    return _no_thread(_digitar, campo, texto, enter)
+
+def _fechar():
+    try:
+        if _estado["nav"] is not None:
+            _estado["nav"].close()
+    except Exception:
+        pass
+    try:
+        if _estado["p"] is not None:
+            _estado["p"].stop()
+    except Exception:
+        pass
+    _estado.update(p=None, nav=None, page=None)
+
+
+def fechar_navegador() -> str:
+    """Fecha o navegador do KODA quando o usuário pedir."""
+    _no_thread(_fechar)
+    return "Navegador fechado."
+
+if __name__ == "__main__":
+    print(pesquisar_na_web("previsão do tempo Salvador amanhã")[:1500])
+    input("\nChrome aberto. Aperte Enter pra fechar...")
+    fechar_navegador()
