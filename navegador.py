@@ -1,5 +1,34 @@
 from concurrent.futures import ThreadPoolExecutor
 from urllib.parse import quote_plus
+import re
+import html
+from urllib.request import Request, urlopen
+
+
+def _tem_playwright():
+    try:
+        import playwright  # noqa: F401
+        return True
+    except ImportError:
+        return False
+
+
+def _ler_http(endereco):
+    """Lê uma página sem navegador (usado na nuvem)."""
+    if not endereco.startswith("http"):
+        endereco = "https://" + endereco
+    req = Request(endereco, headers={"User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64)"})
+    try:
+        with urlopen(req, timeout=20) as r:
+            bruto = r.read().decode(r.headers.get_content_charset() or "utf-8", errors="replace")
+    except Exception as e:
+        return f"ERRO ao abrir {endereco}: {e}"
+    bruto = re.sub(r"(?is)<(script|style|noscript).*?</\1>", " ", bruto)
+    titulo = re.search(r"(?is)<title>(.*?)</title>", bruto)
+    titulo = html.unescape(titulo.group(1).strip()) if titulo else ""
+    texto = html.unescape(re.sub(r"(?s)<[^>]+>", "\n", bruto))
+    linhas = [l.strip() for l in texto.splitlines() if l.strip()]
+    return f"Página: {titulo}\nEndereço: {endereco}\n\n" + "\n".join(linhas)[:LIMITE]
 
 LARG, ALT = 1280, 800
 LIMITE = 8000
@@ -104,14 +133,20 @@ def _digitar(campo, texto, enter):
 # ---------- Ferramentas que o KODA usa ----------
 
 def abrir_site(endereco: str) -> str:
-    """Abre um site no navegador do PC do usuário e devolve o texto da página.
+    """Abre um site e devolve o texto da página.
     Use o endereço oficial do site (ex.: mercadolivre.com.br)."""
+    if not _tem_playwright():
+        return _ler_http(endereco)
     return _no_thread(_abrir, endereco)
 
 
 def pesquisar_na_web(termo: str) -> str:
     """Pesquisa um termo na internet (DuckDuckGo) e devolve a lista de resultados."""
-    texto = _no_thread(_abrir, "html.duckduckgo.com/html/?q=" + quote_plus(termo))
+    url = "html.duckduckgo.com/html/?q=" + quote_plus(termo)
+    if not _tem_playwright():
+        texto = _ler_http(url)
+    else:
+        texto = _no_thread(_abrir, url)
     if "Past Year" in texto:  # tira a lista de países e filtros do topo
         cabeca = "\n".join(texto.splitlines()[:2])
         texto = cabeca + "\n\n" + texto.split("Past Year", 1)[1].strip()
