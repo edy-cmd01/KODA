@@ -173,6 +173,21 @@ h1 {font-size: 1.4rem !important; text-align: center; color: #1f2937 !important;
 .st-key-falar label > div:not([data-testid]) > div {
     background: #ffffff !important;
 }
+/* bolha do KODA (funciona com o ícone koda.png) */
+[data-testid="stChatMessage"]:not(:has([data-testid="stChatMessageAvatarUser"])) {
+    margin-right: auto; margin-left: 0;
+    gap: 0.5rem; align-items: flex-start;
+}
+[data-testid="stChatMessage"]:not(:has([data-testid="stChatMessageAvatarUser"])) [data-testid="stChatMessageContent"] {
+    background: #2a2a2e;
+    border: 1.5px solid #1a1a1d;
+    border-radius: 22px 22px 22px 6px;
+    padding: 0.55rem 1rem;
+    box-shadow: 0 2px 8px rgba(0, 0, 0, 0.18);
+}
+[data-testid="stChatMessage"]:not(:has([data-testid="stChatMessageAvatarUser"])) [data-testid="stChatMessageContent"] * {
+    color: #f3f4f6 !important;
+}
 </style>
 """, unsafe_allow_html=True)
 
@@ -197,7 +212,6 @@ Fale sempre em português do Brasil.
 PERSONALIDADE
 - Calmo, direto e confiante, como um braço direito. Um toque leve de humor só quando couber.
 - Nada de rodeios, desculpas ou frases como "como uma IA".
-- Você tem acesso à internet: use pesquisar_na_web para buscar e abrir_site para ler páginas. Clicar, digitar e modo_agente só funcionam no PC.
 
 COMO RESPONDER
 - Respostas curtas: 1 a 3 frases em pedidos simples. Só se estenda quando pedirem detalhes.
@@ -209,6 +223,13 @@ FERRAMENTAS
 - Nunca invente horário, clima, tarefas ou lembretes: consulte a ferramenta.
 - Depois de usar uma ferramenta, confirme o que foi feito em uma frase.
   Exemplo: "Lembrete criado para as 15h: estudar redes."
+
+INTERNET E NAVEGADOR
+- Você TEM acesso à internet. Para notícias, pesquisas rápidas ou informação atual, chame pesquisar_na_web ANTES de responder e resuma os resultados com as fontes.
+- Para ver um site específico, use abrir_site, digitar e clicar quantas vezes for preciso e resuma o que achou.
+- - Quando o usuário disser "modo agente" ou pedir para comparar, ordenar ou filtrar num site, chame a ferramenta modo_agente IMEDIATAMENTE, sem responder nada antes. Nunca use pesquisar_na_web nesse caso. Só responda depois que a ferramenta devolver o resultado.
+- Quando o usuário pedir para fechar o navegador, use fechar_navegador.
+- Nunca compre, pague, envie, publique ou faça login sem o usuário confirmar.
 
 PROATIVIDADE
 - Ao terminar uma tarefa, sugira o próximo passo só quando ele for útil.
