@@ -52,14 +52,13 @@ def ler(nome):
         for linha in _linhas():
             if linha and linha[0] == nome:
                 return json.loads(linha[1]) if len(linha) > 1 else []
-        # primeira vez: leva o que estava no arquivo local pra planilha
         dados = _ler_local(nome)
         if dados:
             salvar(nome, dados)
         return dados
-    except Exception:
+    except Exception as e:
+        print(f"ERRO nuvem.ler({nome}):", e)
         return _ler_local(nome)
-
 
 def salvar(nome, dados):
     """Grava a lista na planilha e guarda uma cópia local."""
