@@ -8,6 +8,7 @@ from google.genai import types
 from ferramentas import (hora_atual, clima, adicionar_tarefa, listar_tarefas, concluir_tarefa,
                          criar_lembrete, listar_lembretes, lembretes_vencidos)
 from google_tools import proximos_eventos, ultimos_emails, criar_evento
+from navegador import abrir_site, pesquisar_na_web, clicar, digitar, fechar_navegador
 
 load_dotenv()
 # Na nuvem a chave vem dos Secrets do Streamlit
@@ -22,10 +23,10 @@ NOME = "Edy"  # troque se quiser
 ARQ_MEMORIA = "memoria.json"
 FERRAMENTAS = [hora_atual, clima, adicionar_tarefa, listar_tarefas, concluir_tarefa,
                criar_lembrete, listar_lembretes, proximos_eventos, ultimos_emails,
-               criar_evento]
+               criar_evento, abrir_site, pesquisar_na_web, clicar, digitar, fechar_navegador]
 VOZ = "pt-BR-ThalitaMultilingualNeural"
 
-st.set_page_config(page_title="KODA", page_icon="🤖")
+st.set_page_config(page_title="KODA", page_icon="koda.png")
 st.title("KODA")
 
 # ---------- Visual: bolhas arredondadas, eu à direita, assistente à esquerda ----------
@@ -344,7 +345,7 @@ with st.sidebar:
         
 # ---------- Histórico ----------
 for m in st.session_state.mensagens:
-    with st.chat_message(m["papel"]):
+    with st.chat_message(m["papel"], avatar="koda.png" if m["papel"] == "assistant" else None):
         st.markdown(m["texto"])
 
 # ---------- Arquivos ----------
@@ -386,7 +387,7 @@ def responder(conteudo, texto_mostrado):
     with st.chat_message("user"):
         st.markdown(texto_mostrado)
 
-    with st.chat_message("assistant"):
+    with st.chat_message("assistant", avatar="koda.png"):
         with st.spinner("Pensando..."):
             resposta = None
             for tentativa in range(3):
