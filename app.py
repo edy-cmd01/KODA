@@ -8,7 +8,14 @@ from google.genai import types
 from ferramentas import (hora_atual, clima, adicionar_tarefa, listar_tarefas, concluir_tarefa,
                          criar_lembrete, listar_lembretes, lembretes_vencidos)
 from google_tools import proximos_eventos, ultimos_emails, criar_evento
-from navegador import abrir_site, pesquisar_na_web, clicar, digitar, fechar_navegador
+try:
+    from navegador import (abrir_site, pesquisar_na_web, clicar, digitar,
+                           fechar_navegador, modo_agente)
+    FERRAMENTAS_NAVEGADOR = [abrir_site, pesquisar_na_web, clicar, digitar,
+                             fechar_navegador, modo_agente]
+except Exception as e:
+    print("Navegador desativado:", e)
+    FERRAMENTAS_NAVEGADOR = []
 
 load_dotenv()
 # Na nuvem a chave vem dos Secrets do Streamlit
@@ -23,7 +30,7 @@ NOME = "Edy"  # troque se quiser
 ARQ_MEMORIA = "memoria.json"
 FERRAMENTAS = [hora_atual, clima, adicionar_tarefa, listar_tarefas, concluir_tarefa,
                criar_lembrete, listar_lembretes, proximos_eventos, ultimos_emails,
-               criar_evento, abrir_site, pesquisar_na_web, clicar, digitar, fechar_navegador]
+               criar_evento, *FERRAMENTAS_NAVEGADOR]
 VOZ = "pt-BR-ThalitaMultilingualNeural"
 
 st.set_page_config(page_title="KODA", page_icon="koda.png")
