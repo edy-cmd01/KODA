@@ -186,6 +186,57 @@ def fechar_navegador() -> str:
     _no_thread(_fechar)
     return "Navegador fechado."
 
+import threading
+
+FECHAR_DEPOIS = 30  # segundos sem uso até fechar o Chrome
+_timer = {"t": None}
+_no_thread_original = _no_thread
+
+
+def _agendar_fechar():
+    if _timer["t"] is not None:
+        _timer["t"].cancel()
+    if _estado["nav"] is None:
+        return
+    t = threading.Timer(FECHAR_DEPOIS, lambda: _exec.submit(_fechar))
+    t.daemon = True
+    t.start()
+    _timer["t"] = t
+
+
+def _no_thread(funcao, *args):
+    resultado = _no_thread_original(funcao, *args)
+    if funcao is not _fechar:
+        _agendar_fechar()
+    return resultado
+
+import subprocess
+from pathlib import Path
+
+PASTA_BU = Path(__file__).parent / "teste_bu"
+PY_BU = PASTA_BU / "venv_bu" / "Scripts" / "python.exe"
+
+
+def modo_agente(tarefa: str) -> str:
+    """Faz uma tarefa longa na web sozinho, com muitos passos (comparar, filtrar,
+    ordenar, navegar por várias páginas). Demora alguns minutos. Use só quando
+    abrir_site, clicar e digitar não bastarem. Nunca para comprar, pagar ou login."""
+    if not PY_BU.exists():
+        return "O modo agente só funciona no PC."
+    try:
+        r = subprocess.run(
+            [str(PY_BU), "agente_bu.py", tarefa],
+            cwd=PASTA_BU, capture_output=True, text=True,
+            encoding="utf-8", errors="replace", timeout=600,
+        )
+    except subprocess.TimeoutExpired:
+        return "O modo agente demorou mais de 10 minutos e eu parei."
+    saida = r.stdout.strip()
+    if "RESULTADO:" in saida:
+        return saida.split("RESULTADO:", 1)[1].strip()[:4000]
+    return "ERRO no modo agente: " + (r.stderr or saida)[-1500:]
+
+
 if __name__ == "__main__":
     print(pesquisar_na_web("previsão do tempo Salvador amanhã")[:1500])
     input("\nChrome aberto. Aperte Enter pra fechar...")
