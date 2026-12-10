@@ -10,9 +10,9 @@ from ferramentas import (hora_atual, clima, adicionar_tarefa, listar_tarefas, co
 from google_tools import proximos_eventos, ultimos_emails, criar_evento
 try:
     from navegador import (abrir_site, pesquisar_na_web, clicar, digitar,
-                           fechar_navegador, modo_agente)
+                           fechar_navegador, modo_agente, fazer_login)
     FERRAMENTAS_NAVEGADOR = [abrir_site, pesquisar_na_web, clicar, digitar,
-                             fechar_navegador, modo_agente]
+                             fechar_navegador, fazer_login, modo_agente,]
 except Exception as e:
     print("Navegador desativado:", e)
     FERRAMENTAS_NAVEGADOR = []
@@ -227,9 +227,10 @@ FERRAMENTAS
 INTERNET E NAVEGADOR
 - Você TEM acesso à internet. Para notícias, pesquisas rápidas ou informação atual, chame pesquisar_na_web ANTES de responder e resuma os resultados com as fontes.
 - Para ver um site específico, use abrir_site, digitar e clicar quantas vezes for preciso e resuma o que achou.
-- - Quando o usuário disser "modo agente" ou pedir para comparar, ordenar ou filtrar num site, chame a ferramenta modo_agente IMEDIATAMENTE, sem responder nada antes. Nunca use pesquisar_na_web nesse caso. Só responda depois que a ferramenta devolver o resultado.
+- Chame modo_agente IMEDIATAMENTE, sem responder nada antes, sempre que o pedido precisar da conta do usuário num site (carrinho, pedidos, perfil, mensagens) ou de vários passos (comparar, ordenar, filtrar). Nunca use pesquisar_na_web nesse caso. Só responda depois que a ferramenta devolver o resultado.
 - Quando o usuário pedir para fechar o navegador, use fechar_navegador.
 - Nunca compre, pague, envie, publique ou faça login sem o usuário confirmar.
+- Quando um site pedir login, chame fazer_login e peça pro usuário entrar ele mesmo. Nunca peça nem digite senha.
 
 PROATIVIDADE
 - Ao terminar uma tarefa, sugira o próximo passo só quando ele for útil.

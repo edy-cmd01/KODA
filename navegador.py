@@ -1,10 +1,32 @@
-from concurrent.futures import ThreadPoolExecutor
-from urllib.parse import quote_plus
+import os
 import re
+import sys
 import html
+import threading
+import subprocess
+from pathlib import Path
+from urllib.parse import quote_plus
 from urllib.request import Request, urlopen
+from concurrent.futures import ThreadPoolExecutor
+
+# ---------- Configuração ----------
+BASE = Path(__file__).resolve().parent          # pasta do KODA (funciona com qualquer nome)
+PERFIL = str(BASE / "perfil_koda")              # Chrome do KODA, com os logins salvos
+PASTA_BU = BASE / "teste_bu"                    # pasta do agente_bu.py
+PY_BU = PASTA_BU / "venv_bu" / "Scripts" / "python.exe"
+
+LARG, ALT = 1280, 800
+LIMITE = 8000
+FECHAR_DEPOIS = 60  # segundos sem uso até fechar o Chrome
+PERIGOSAS = ("comprar", "finalizar", "pagar", "confirmar", "enviar", "publicar",
+             "postar", "excluir", "apagar", "assinar", "aceito", "concordo")
+
+_exec = ThreadPoolExecutor(max_workers=1)  # o Playwright roda sempre na mesma thread
+_estado = {"p": None, "nav": None, "page": None}
+_timer = {"t": None}
 
 
+# ---------- Funções internas ----------
 def _tem_playwright():
     try:
         import playwright  # noqa: F401
@@ -30,24 +52,28 @@ def _ler_http(endereco):
     linhas = [l.strip() for l in texto.splitlines() if l.strip()]
     return f"Página: {titulo}\nEndereço: {endereco}\n\n" + "\n".join(linhas)[:LIMITE]
 
-LARG, ALT = 1280, 800
-LIMITE = 8000
-PERIGOSAS = ("comprar", "finalizar", "pagar", "confirmar", "enviar", "publicar",
-             "postar", "excluir", "apagar", "assinar", "aceito", "concordo")
 
-_exec = ThreadPoolExecutor(max_workers=1)  # o Playwright roda sempre na mesma thread
-_estado = {"p": None, "nav": None, "page": None}
+def _agendar_fechar():
+    if _timer["t"] is not None:
+        _timer["t"].cancel()
+    if _estado["nav"] is None:
+        return
+    t = threading.Timer(FECHAR_DEPOIS, lambda: _exec.submit(_fechar))
+    t.daemon = True
+    t.start()
+    _timer["t"] = t
 
 
 def _no_thread(funcao, *args):
-    try:
-        import playwright  # noqa: F401
-    except ImportError:
+    if not _tem_playwright():
         return "O navegador só funciona no PC. Aqui na nuvem não dá pra abrir."
     try:
-        return _exec.submit(funcao, *args).result(timeout=120)
+        resultado = _exec.submit(funcao, *args).result(timeout=120)
     except Exception as e:
-        return f"ERRO no navegador: {type(e).__name__}: {e}"
+        resultado = f"ERRO no navegador: {type(e).__name__}: {e}"
+    if funcao is not _fechar:
+        _agendar_fechar()
+    return resultado
 
 
 def _pagina():
@@ -64,7 +90,7 @@ def _pagina():
         except Exception:
             pass
     nav = _estado["p"].chromium.launch_persistent_context(
-        "perfil_koda",
+        PERFIL,
         channel="chrome",
         headless=False,
         viewport={"width": LARG, "height": ALT},
@@ -74,6 +100,7 @@ def _pagina():
     _estado["nav"] = nav
     _estado["page"] = nav.pages[0] if nav.pages else nav.new_page()
     return _estado["page"]
+
 
 def _ler(page):
     """Devolve título, endereço e o texto visível da página."""
@@ -130,8 +157,21 @@ def _digitar(campo, texto, enter):
     return f"Não achei o campo '{campo}'."
 
 
-# ---------- Ferramentas que o KODA usa ----------
+def _fechar():
+    try:
+        if _estado["nav"] is not None:
+            _estado["nav"].close()
+    except Exception:
+        pass
+    try:
+        if _estado["p"] is not None:
+            _estado["p"].stop()
+    except Exception:
+        pass
+    _estado.update(p=None, nav=None, page=None)
 
+
+# ---------- Ferramentas que o KODA usa ----------
 def abrir_site(endereco: str) -> str:
     """Abre um site e devolve o texto da página.
     Use o endereço oficial do site (ex.: mercadolivre.com.br)."""
@@ -152,6 +192,7 @@ def pesquisar_na_web(termo: str) -> str:
         texto = cabeca + "\n\n" + texto.split("Past Year", 1)[1].strip()
     return texto
 
+
 def clicar(texto: str, confirmado: bool = False) -> str:
     """Clica num botão ou link da página aberta pelo texto que aparece nele e devolve
     a página nova. Para botões de comprar, pagar, enviar, publicar ou apagar, só use
@@ -167,65 +208,52 @@ def digitar(campo: str, texto: str, enter: bool = False) -> str:
     'Buscar') e, se enter=True, aperta Enter. Devolve a página nova. Nunca digite senha."""
     return _no_thread(_digitar, campo, texto, enter)
 
-def _fechar():
-    try:
-        if _estado["nav"] is not None:
-            _estado["nav"].close()
-    except Exception:
-        pass
-    try:
-        if _estado["p"] is not None:
-            _estado["p"].stop()
-    except Exception:
-        pass
-    _estado.update(p=None, nav=None, page=None)
-
 
 def fechar_navegador() -> str:
     """Fecha o navegador do KODA quando o usuário pedir."""
     _no_thread(_fechar)
     return "Navegador fechado."
 
-import threading
 
-FECHAR_DEPOIS = 30  # segundos sem uso até fechar o Chrome
-_timer = {"t": None}
-_no_thread_original = _no_thread
-
-
-def _agendar_fechar():
-    if _timer["t"] is not None:
-        _timer["t"].cancel()
-    if _estado["nav"] is None:
-        return
-    t = threading.Timer(FECHAR_DEPOIS, lambda: _exec.submit(_fechar))
-    t.daemon = True
-    t.start()
-    _timer["t"] = t
+def _achar_chrome():
+    caminhos = [
+        Path(r"C:\Program Files\Google\Chrome\Application\chrome.exe"),
+        Path(r"C:\Program Files (x86)\Google\Chrome\Application\chrome.exe"),
+        Path(os.environ.get("LOCALAPPDATA", "")) / "Google" / "Chrome" / "Application" / "chrome.exe",
+    ]
+    return next((c for c in caminhos if c.exists()), None)
 
 
-def _no_thread(funcao, *args):
-    resultado = _no_thread_original(funcao, *args)
-    if funcao is not _fechar:
-        _agendar_fechar()
-    return resultado
-
-import subprocess
-from pathlib import Path
-
-PASTA_BU = Path(__file__).parent / "teste_bu"
-PY_BU = PASTA_BU / "venv_bu" / "Scripts" / "python.exe"
+def fazer_login(site: str) -> str:
+    """Abre um site num Chrome normal (sem automação) com o perfil do KODA, pra o
+    USUÁRIO fazer login ele mesmo. O login fica salvo pras próximas vezes.
+    Nunca digite senha."""
+    if not _tem_playwright():
+        return "Login só funciona no PC."
+    chrome = _achar_chrome()
+    if chrome is None:
+        return "Não achei o Google Chrome instalado no PC."
+    fechar_navegador()  # libera o perfil_koda
+    if not site.startswith("http"):
+        site = "https://" + site
+    subprocess.Popen([str(chrome), f"--user-data-dir={PERFIL}", "--no-first-run", site])
+    return ("Abri o site num Chrome normal com o perfil do KODA. Faça o login você "
+            "mesmo e depois FECHE essa janela. Aí eu já entro logado nas próximas vezes.")
 
 
 def modo_agente(tarefa: str) -> str:
     """Faz uma tarefa longa na web sozinho, com muitos passos (comparar, filtrar,
-    ordenar, navegar por várias páginas). Demora alguns minutos. Use só quando
-    abrir_site, clicar e digitar não bastarem. Nunca para comprar, pagar ou login."""
+    ordenar, navegar por várias páginas). Usa os sites onde o usuário já está
+    logado. Demora alguns minutos. Nunca para comprar, pagar ou digitar senha."""
     if not PY_BU.exists():
-        return "O modo agente só funciona no PC."
+        return f"O modo agente só funciona no PC (não achei {PY_BU})."
+    script = PASTA_BU / "agente_bu.py"
+    if not script.exists():
+        return f"Não achei o script do agente em: {script}"
+    fechar_navegador()  # libera o perfil_koda pro agente
     try:
         r = subprocess.run(
-            [str(PY_BU), "agente_bu.py", tarefa],
+            [str(PY_BU), str(script), tarefa],
             cwd=PASTA_BU, capture_output=True, text=True,
             encoding="utf-8", errors="replace", timeout=600,
         )
@@ -238,6 +266,4 @@ def modo_agente(tarefa: str) -> str:
 
 
 if __name__ == "__main__":
-    print(pesquisar_na_web("previsão do tempo Salvador amanhã")[:1500])
-    input("\nChrome aberto. Aperte Enter pra fechar...")
-    fechar_navegador()
+    print(modo_agente("abra google.com e diga o título da página"))
