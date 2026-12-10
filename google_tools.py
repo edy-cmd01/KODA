@@ -1,5 +1,8 @@
 import os
 import json
+import time
+import base64
+from email.mime.text import MIMEText
 from datetime import datetime, timedelta, timezone
 
 from google.auth.transport.requests import Request
@@ -7,10 +10,11 @@ from google.oauth2.credentials import Credentials
 from google_auth_oauthlib.flow import InstalledAppFlow
 from googleapiclient.discovery import build
 
-# Agenda: ler e criar eventos. Gmail: só leitura.
+# Agenda: ler e criar eventos. Gmail: ler e enviar (só com o clique do usuário).
 ESCOPOS = [
     "https://www.googleapis.com/auth/calendar.events",
     "https://www.googleapis.com/auth/gmail.readonly",
+    "https://www.googleapis.com/auth/gmail.send",
 ]
 ESCOPOS.append(ESCOPOS[0].rsplit("/", 1)[0] + "/drive.file")
 FUSO = "America/Bahia"
@@ -70,8 +74,18 @@ def proximos_eventos(dias: int = 7) -> str:
 
 def criar_evento(titulo: str, data: str, hora: str = "", duracao_min: int = 60) -> str:
     """Cria um evento na agenda do Google.
-    data no formato AAAA-MM-DD. hora no formato HH:MM (vazia = evento de dia inteiro).
+    data no formato AAAA-MM-DD, sempre com o ano certo (use a data de hoje do prompt).
+    hora no formato HH:MM (vazia = evento de dia inteiro).
     """
+    from zoneinfo import ZoneInfo
+    try:
+        dia = datetime.strptime(data, "%Y-%m-%d")
+    except ValueError:
+        return "ERRO: use a data no formato AAAA-MM-DD."
+    hoje = datetime.now(ZoneInfo("America/Bahia")).date()
+    if dia.date() < hoje:
+        return (f"ERRO: a data {data} já passou (hoje é {hoje:%Y-%m-%d}). "
+                "Corrija o ano e chame de novo.")
     try:
         servico = build("calendar", "v3", credentials=_credenciais())
         if hora:
@@ -83,14 +97,13 @@ def criar_evento(titulo: str, data: str, hora: str = "", duracao_min: int = 60) 
                 "end": {"dateTime": fim.isoformat(), "timeZone": FUSO},
             }
         else:
-            dia = datetime.strptime(data, "%Y-%m-%d")
             corpo = {
                 "summary": titulo,
                 "start": {"date": dia.strftime("%Y-%m-%d")},
                 "end": {"date": (dia + timedelta(days=1)).strftime("%Y-%m-%d")},
             }
         servico.events().insert(calendarId="primary", body=corpo).execute()
-        quando = f"{data} às {hora}" if hora else f"{data} (dia inteiro)"
+        quando = f"{dia:%d/%m/%Y} às {hora}" if hora else f"{dia:%d/%m/%Y} (dia inteiro)"
         return f"Evento criado: {titulo} em {quando}."
     except Exception as erro:
         return f"Não consegui criar o evento: {erro}"
@@ -118,6 +131,41 @@ def ultimos_emails(quantidade: int = 5) -> str:
         return "\n".join(linhas)
     except Exception as erro:
         return f"Não consegui ler os e-mails: {erro}"
+
+
+# ---------- E-mail com aprovação ----------
+RASCUNHO = {}  # o rascunho que aparece na tela esperando o seu clique
+
+
+def rascunhar_email(para: str, assunto: str, corpo: str) -> str:
+    """Prepara um e-mail e mostra na tela pro usuário revisar. NÃO envia: quem envia
+    é o usuário, clicando em Enviar. Use quando ele pedir pra escrever ou mandar um
+    e-mail. para = endereço de e-mail completo."""
+    if "@" not in para:
+        return "ERRO: preciso do endereço de e-mail completo. Pergunte ao usuário."
+    RASCUNHO.clear()
+    RASCUNHO.update(para=para.strip(), assunto=assunto.strip(), corpo=corpo.strip(),
+                    n=time.time_ns())
+    return ("Rascunho pronto e mostrado na tela. Diga em uma frase que ele pode "
+            "revisar e clicar em Enviar. Não repita o texto do e-mail.")
+
+
+def enviar_rascunho() -> str:
+    """Só para o botão Enviar da tela. Não é ferramenta do KODA."""
+    if not RASCUNHO:
+        return "Nenhum rascunho para enviar."
+    try:
+        msg = MIMEText(RASCUNHO["corpo"], "plain", "utf-8")
+        msg["To"] = RASCUNHO["para"]
+        msg["Subject"] = RASCUNHO["assunto"]
+        bruto = base64.urlsafe_b64encode(msg.as_bytes()).decode()
+        servico = build("gmail", "v1", credentials=_credenciais())
+        servico.users().messages().send(userId="me", body={"raw": bruto}).execute()
+        para = RASCUNHO["para"]
+        RASCUNHO.clear()
+        return f"E-mail enviado para {para}."
+    except Exception as erro:
+        return f"Não consegui enviar: {erro}"
 
 
 # Rodando este arquivo direto, ele faz o login e testa

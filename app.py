@@ -7,8 +7,9 @@ from google import genai
 from google.genai import types
 from ferramentas import (hora_atual, clima, adicionar_tarefa, listar_tarefas, concluir_tarefa,
                          criar_lembrete, listar_lembretes, lembretes_vencidos)
-from google_tools import proximos_eventos, ultimos_emails, criar_evento
-from briefing import briefing_do_dia
+from google_tools import proximos_eventos, ultimos_emails, criar_evento, rascunhar_email
+import google_tools
+from briefing import briefing_do_dia, avisos_de_prazo
 try:
     from navegador import (abrir_site, pesquisar_na_web, clicar, digitar,
                            fechar_navegador, modo_agente, fazer_login)
@@ -31,7 +32,7 @@ NOME = "Edy"  # troque se quiser
 ARQ_MEMORIA = "memoria.json"
 FERRAMENTAS = [hora_atual, clima, adicionar_tarefa, listar_tarefas, concluir_tarefa,
                criar_lembrete, listar_lembretes, proximos_eventos, ultimos_emails,
-               criar_evento, briefing_do_dia, *FERRAMENTAS_NAVEGADOR]
+               criar_evento, briefing_do_dia, rascunhar_email, *FERRAMENTAS_NAVEGADOR]
 VOZ = "pt-BR-ThalitaMultilingualNeural"
 
 st.set_page_config(page_title="KODA", page_icon="koda.png")
@@ -208,6 +209,7 @@ def pegar_cliente():
 
 PROMPT_KODA = """
 Você é o KODA (Knowledge, Organization & Dynamic Automation), o assistente pessoal do {nome}, que mora em Salvador.
+Hoje é {hoje}. Use sempre este ano nas datas, a não ser que o usuário diga outro.
 Fale sempre em português do Brasil.
 
 PERSONALIDADE
@@ -233,6 +235,10 @@ INTERNET E NAVEGADOR
 - Nunca compre, pague, envie, publique ou faça login sem o usuário confirmar.
 - Quando um site pedir login, chame fazer_login e peça pro usuário entrar ele mesmo. Nunca peça nem digite senha.
 
+E-MAIL
+- Para escrever ou mandar e-mail, chame rascunhar_email. Você nunca envia: o usuário revisa e clica em Enviar.
+- Se não souber o endereço de e-mail, pergunte antes.
+
 BRIEFING
 - Quando o usuário pedir o briefing, o resumo do dia ou disser bom dia, chame briefing_do_dia IMEDIATAMENTE.
 - Responda em até 5 frases, nesta ordem: o dia, o clima, os compromissos, o que pede atenção nos e-mails, as tarefas e lembretes. Pule o que estiver vazio.
@@ -249,7 +255,7 @@ O QUE VOCÊ SABE SOBRE ELE
 def criar_chat():
     fatos = carregar_memoria()
     texto_memoria = "\n".join(f"- {f}" for f in fatos) or "(nada ainda)"
-    instrucao = PROMPT_KODA.format(nome=NOME, memoria=texto_memoria)
+    instrucao = PROMPT_KODA.format(nome=NOME, memoria=texto_memoria, hoje=hora_atual())
     return pegar_cliente().chats.create(
         model=MODELO,
         config=types.GenerateContentConfig(system_instruction=instrucao, tools=FERRAMENTAS),
@@ -271,6 +277,11 @@ def gerar_voz(texto):
 if "chat" not in st.session_state:
     st.session_state.chat = criar_chat()
     st.session_state.mensagens = []
+    avisos = avisos_de_prazo()
+    if avisos:
+        st.session_state.mensagens.append(
+            {"papel": "assistant", "texto": "⏰ Prazos chegando:\n\n" + avisos}
+        )
 
 # ---------- Cartão de clima ----------
 import requests
@@ -477,6 +488,68 @@ if envio := st.chat_input(
         responder(conteudo, f"📎 {nomes}\n\n{texto}")
     else:
         responder(texto, texto)
+
+# ---------- Rascunho de e-mail (só envia com o seu clique) ----------
+if google_tools.RASCUNHO:
+    r = google_tools.RASCUNHO
+    st.markdown("""
+    <style>
+    .st-key-card_email {
+        background: #26262b !important;
+        border: 1px solid #3a3a42 !important;
+        border-radius: 18px !important;
+        padding: 18px 20px !important;
+        box-shadow: 0 6px 20px rgba(0,0,0,.18);
+    }
+    .st-key-card_email h4, .st-key-card_email p { color: #f2f2f5 !important; }
+    .st-key-card_email label p {
+        color: #a9b4c8 !important;
+        font-size: 13px !important;
+        font-weight: 600 !important;
+    }
+    .st-key-card_email input, .st-key-card_email textarea {
+        background: #1c1c20 !important;
+        color: #f2f2f5 !important;
+        border-radius: 10px !important;
+    }
+    .st-key-card_email [data-baseweb="input"],
+    .st-key-card_email [data-baseweb="textarea"] {
+        background: #1c1c20 !important;
+        border: 1px solid #3a3a42 !important;
+        border-radius: 10px !important;
+    }
+    .st-key-em_enviar button {
+        background: #3d5a85 !important;
+        border: none !important;
+        color: #fff !important;
+        border-radius: 12px !important;
+    }
+    .st-key-em_enviar button:hover { background: #4a6c9e !important; }
+    .st-key-em_descartar button {
+        background: transparent !important;
+        border: 1px solid #5a5a64 !important;
+        color: #d8d8de !important;
+        border-radius: 12px !important;
+    }
+    .st-key-em_descartar button:hover { border-color: #e06c75 !important; color: #e06c75 !important; }
+    </style>
+    """, unsafe_allow_html=True)
+
+    with st.container(border=True, key="card_email"):
+        st.markdown("#### ✉️ Rascunho de e-mail")
+        para = st.text_input("Para", r["para"], key=f"em_para{r['n']}")
+        assunto = st.text_input("Assunto", r["assunto"], key=f"em_assunto{r['n']}")
+        corpo = st.text_area("Mensagem", r["corpo"], height=180, key=f"em_corpo{r['n']}")
+        c1, c2 = st.columns(2)
+        if c1.button("📤 Enviar", key="em_enviar", use_container_width=True):
+            r.update(para=para, assunto=assunto, corpo=corpo)
+            resultado = google_tools.enviar_rascunho()
+            st.session_state.mensagens.append({"papel": "assistant", "texto": "✉️ " + resultado})
+            st.rerun()
+        if c2.button("🗑️ Descartar", key="em_descartar", use_container_width=True):
+            r.clear()
+            st.session_state.mensagens.append({"papel": "assistant", "texto": "Rascunho descartado."})
+            st.rerun()
 
 
 # ---------- Lembretes: confere a cada 30 segundos ----------
