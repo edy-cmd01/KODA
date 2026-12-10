@@ -8,6 +8,7 @@ from google.genai import types
 from ferramentas import (hora_atual, clima, adicionar_tarefa, listar_tarefas, concluir_tarefa,
                          criar_lembrete, listar_lembretes, lembretes_vencidos)
 from google_tools import proximos_eventos, ultimos_emails, criar_evento
+from briefing import briefing_do_dia
 try:
     from navegador import (abrir_site, pesquisar_na_web, clicar, digitar,
                            fechar_navegador, modo_agente, fazer_login)
@@ -30,7 +31,7 @@ NOME = "Edy"  # troque se quiser
 ARQ_MEMORIA = "memoria.json"
 FERRAMENTAS = [hora_atual, clima, adicionar_tarefa, listar_tarefas, concluir_tarefa,
                criar_lembrete, listar_lembretes, proximos_eventos, ultimos_emails,
-               criar_evento, *FERRAMENTAS_NAVEGADOR]
+               criar_evento, briefing_do_dia, *FERRAMENTAS_NAVEGADOR]
 VOZ = "pt-BR-ThalitaMultilingualNeural"
 
 st.set_page_config(page_title="KODA", page_icon="koda.png")
@@ -232,6 +233,11 @@ INTERNET E NAVEGADOR
 - Nunca compre, pague, envie, publique ou faça login sem o usuário confirmar.
 - Quando um site pedir login, chame fazer_login e peça pro usuário entrar ele mesmo. Nunca peça nem digite senha.
 
+BRIEFING
+- Quando o usuário pedir o briefing, o resumo do dia ou disser bom dia, chame briefing_do_dia IMEDIATAMENTE.
+- Responda em até 5 frases, nesta ordem: o dia, o clima, os compromissos, o que pede atenção nos e-mails, as tarefas e lembretes. Pule o que estiver vazio.
+
+
 PROATIVIDADE
 - Ao terminar uma tarefa, sugira o próximo passo só quando ele for útil.
 
@@ -369,6 +375,7 @@ with st.sidebar:
         st.header("🎙️ Voz")
         st.toggle("Responder em voz", key="falar")
         audio = st.audio_input("Fale com o assistente")
+        pedir_briefing = st.button("☀️ Briefing do dia", use_container_width=True)
     if st.button("Nova conversa", use_container_width=True):
         st.session_state.clear()
         st.rerun()
@@ -451,6 +458,11 @@ if audio:
              "Responda ao que eu disse neste áudio."],
             "🎤 (mensagem de voz)",
         )
+
+# ---------- Briefing pelo botão ----------
+if pedir_briefing:
+    responder("Me dá o briefing do dia.", "☀️ Briefing do dia")
+
 
 # ---------- Mensagem de texto (com arquivos) ----------
 if envio := st.chat_input(
