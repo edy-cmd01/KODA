@@ -10,7 +10,7 @@ Projeto pessoal, em desenvolvimento, feito para estudar IA aplicada, integraçã
 
 - **Conversa com IA** usando o Google Gemini
 - **Responde em voz** com edge-tts
-- **Integra com serviços do Google** <!-- CONFIRA: quais? ex.: Agenda, Gmail -->
+- **Integra com serviços do Google** Agenda e Gmail
 - **Modo agente:** abre o navegador e executa tarefas sozinho com Playwright
 - **Briefing do dia:** resumo com os últimos e-mails e o clima
 - **Acesso pelo celular** na rede local, protegido por senha
