@@ -12,7 +12,7 @@ Projeto pessoal, em desenvolvimento, feito para estudar IA aplicada, integraçã
 - **Responde em voz** com edge-tts
 - **Integra com serviços do Google** <!-- CONFIRA: quais? ex.: Agenda, Gmail -->
 - **Modo agente:** abre o navegador e executa tarefas sozinho com Playwright
-- **Briefing** <!-- CONFIRA: o que o briefing.py faz, ex.: resumo do dia -->
+- **Briefing do dia:** resumo com os últimos e-mails e o clima
 - **Acesso pelo celular** na rede local, protegido por senha
 
 ## Tecnologias
@@ -34,8 +34,8 @@ Projeto pessoal, em desenvolvimento, feito para estudar IA aplicada, integraçã
 | `ferramentas.py` | Ferramentas que a IA pode usar |
 | `google_tools.py` | Integração com serviços do Google |
 | `navegador.py` | Modo agente com Playwright |
-| `briefing.py` | Briefing |
-| `nuvem.py` | <!-- CONFIRA: o que faz --> |
+|  `briefing.py` |  Monta o resumo do dia (e-mails e clima) |
+|  `nuvem.py` |  Roda na nuvem a parte pesada, como o modo agente do navegador |
 | `teste.py` | Teste rápido da conexão com o Gemini |
 
 ## Como rodar
